@@ -20,6 +20,7 @@ class SendIouReminders extends Command
         $stages = [
             // 3.5.1: Approaching due date (3 days before) -> borrower
             [
+                'operator' => '=',
                 'date' => $today->copy()->addDays(3)->toDateString(),
                 'column' => 'reminded_approaching_at',
                 'event' => 'reminder_approaching',
@@ -27,14 +28,16 @@ class SendIouReminders extends Command
             ],
             // 3.5.2: On the due date if not marked as paid -> borrower
             [
+                'operator' => '=',
                 'date' => $today->toDateString(),
                 'column' => 'reminded_due_at',
                 'event' => 'reminder_due',
                 'notify_lender' => false,
             ],
-            // 3.5.3: 1 day after due date if still open -> both borrower and lender
+            // 3.5.3: Past due date if still open -> both borrower and lender
             [
-                'date' => $today->copy()->subDay()->toDateString(),
+                'operator' => '<',
+                'date' => $today->toDateString(),
                 'column' => 'reminded_overdue_at',
                 'event' => 'reminder_overdue',
                 'notify_lender' => true,
@@ -46,10 +49,10 @@ class SendIouReminders extends Command
         foreach ($stages as $stage) {
             Iou::query()
                 ->where('status', IouStatus::Active)
-                ->whereDate('due_date', $stage['date'])
+                ->whereDate('due_date', $stage['operator'], $stage['date'])
                 ->whereNull($stage['column'])
                 ->with(['borrower', 'lender'])
-                ->each(function (Iou $iou) use ($stage, &$sent): void {
+                ->eachById(function (Iou $iou) use ($stage, &$sent): void {
                     // Atomically claim the row before notifying so concurrent runs or retries cannot double-send
                     $claimed = Iou::query()
                         ->whereKey($iou->id)

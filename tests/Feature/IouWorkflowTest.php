@@ -223,4 +223,23 @@ class IouWorkflowTest extends TestCase
         $this->assertSame(30, $paginator->total());
         $this->assertSame(25, $paginator->count());
     }
+
+    public function test_jpy_iou_requires_whole_yen_amount(): void
+    {
+        $alex = User::factory()->create();
+        $ben = User::factory()->create();
+        $this->makeFriends($alex, $ben);
+
+        Livewire::actingAs($alex)
+            ->test('pages::dashboard')
+            ->set('lenderId', (string) $ben->id)
+            ->set('currency', 'JPY')
+            ->set('amount', '0.50')
+            ->set('description', 'Ramen')
+            ->set('dueDate', today()->addDays(3)->toDateString())
+            ->call('createIou')
+            ->assertHasErrors(['amount']);
+
+        $this->assertDatabaseCount('ious', 0);
+    }
 }

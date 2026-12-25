@@ -24,6 +24,10 @@ class CreateNewUser implements CreatesNewUsers
             $input['username'] = Str::lower(trim($input['username']));
         }
 
+        if (isset($input['email'])) {
+            $input['email'] = Str::lower(trim($input['email']));
+        }
+
         Validator::make($input, [
             ...$this->profileRules(),
             'password' => $this->passwordRules(),

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Enums\IouStatus;
+use App\Models\Iou;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Socialite\Contracts\Provider;
@@ -160,5 +162,51 @@ class GoogleAuthTest extends TestCase
             ->assertRedirect('/');
 
         $this->assertNull($user->fresh());
+    }
+
+    public function test_user_with_open_iou_cannot_delete_account(): void
+    {
+        $borrower = User::factory()->create([
+            'password' => null,
+            'google_id' => 'google-open-iou',
+        ]);
+        $lender = User::factory()->create();
+
+        Iou::factory()->create([
+            'borrower_id' => $borrower->id,
+            'lender_id' => $lender->id,
+            'status' => IouStatus::Active,
+        ]);
+
+        Livewire::actingAs($borrower)
+            ->test('pages::settings.delete-user-modal')
+            ->set('confirmEmail', $borrower->email)
+            ->call('deleteUser')
+            ->assertHasErrors(['deleteUser']);
+
+        $this->assertNotNull($borrower->fresh());
+        $this->assertDatabaseCount('ious', 1);
+    }
+
+    public function test_mixed_case_registration_email_is_lowercased_and_links_google_signin(): void
+    {
+        $this->post(route('register.store'), [
+            'name' => 'Alex Mixed',
+            'username' => 'alex_mixed',
+            'email' => 'Alex@Example.com',
+            'password' => 'password123!',
+            'password_confirmation' => 'password123!',
+        ]);
+
+        $user = User::query()->where('email', 'alex@example.com')->firstOrFail();
+        $this->post(route('logout'));
+
+        $this->mockGoogleUser('google-mixed', 'Alex Mixed', 'alex@example.com');
+
+        $this->get(route('auth.google.callback'))
+            ->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertDatabaseCount('users', 1);
     }
 }

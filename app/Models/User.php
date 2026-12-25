@@ -115,7 +115,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             ->map(fn (Friendship $f): int => $f->requester_id === $this->id ? $f->addressee_id : $f->requester_id)
             ->all();
 
-        return static::query()->whereIn('id', $friendIds)->orderBy('name')->get();
+        return self::query()->whereIn('id', $friendIds)->orderBy('name')->get();
     }
 
     public function friendshipWith(self|int $other): ?Friendship

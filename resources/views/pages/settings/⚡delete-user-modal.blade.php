@@ -1,7 +1,9 @@
 <?php
 
 use App\Concerns\PasswordValidationRules;
+use App\Enums\IouStatus;
 use App\Livewire\Actions\Logout;
+use App\Models\Iou;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
@@ -26,19 +28,39 @@ new class extends Component
      */
     public function deleteUser(Logout $logout): void
     {
+        $user = Auth::user();
+
         if ($this->hasPassword) {
             $this->validate([
                 'password' => $this->currentPasswordRules(),
             ]);
         } else {
             $this->validate([
-                'confirmEmail' => ['required', 'string', Rule::in([Auth::user()->email])],
+                'confirmEmail' => ['required', 'string', Rule::in([$user->email])],
             ], [
                 'confirmEmail.in' => __('The email address does not match your account.'),
             ]);
         }
 
-        tap(Auth::user(), $logout(...))->delete();
+        $hasOpenIous = Iou::query()
+            ->where(function ($query) use ($user): void {
+                $query->where('borrower_id', $user->id)
+                    ->orWhere('lender_id', $user->id);
+            })
+            ->whereIn('status', [
+                IouStatus::PendingApproval,
+                IouStatus::Active,
+                IouStatus::PendingConfirmation,
+            ])
+            ->exists();
+
+        if ($hasOpenIous) {
+            $this->addError('deleteUser', __('You cannot delete your account while you have open IOUs. Please settle or close them first.'));
+
+            return;
+        }
+
+        tap($user, $logout(...))->delete();
 
         $this->redirect('/', navigate: true);
     }
@@ -57,6 +79,10 @@ new class extends Component
                 @endif
             </flux:subheading>
         </div>
+
+        @error('deleteUser')
+            <flux:callout variant="danger" :heading="$message" />
+        @enderror
 
         @if ($this->hasPassword)
             <flux:input wire:model="password" :label="__('Password')" type="password" viewable />

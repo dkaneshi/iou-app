@@ -95,9 +95,13 @@ new #[Title('Dashboard')] class extends Component
 
     public function createIou(): void
     {
+        $isJpy = $this->currency === 'JPY';
+
         $validated = $this->validate([
             'lenderId' => ['required', 'integer', 'exists:users,id'],
-            'amount' => ['required', 'numeric', 'min:0.01', 'max:1000000'],
+            'amount' => $isJpy
+                ? ['required', 'integer', 'min:1', 'max:1000000']
+                : ['required', 'numeric', 'min:0.01', 'max:1000000'],
             'currency' => ['required', 'in:USD,EUR,GBP,CAD,AUD,JPY'],
             'description' => ['required', 'string', 'max:255'],
             'dueDate' => ['required', 'date', 'after_or_equal:today'],
@@ -140,10 +144,17 @@ new #[Title('Dashboard')] class extends Component
             ->with('borrower')
             ->firstOrFail();
 
-        $iou->update([
-            'status' => IouStatus::Active,
-            'approved_at' => now(),
-        ]);
+        $updated = Iou::query()
+            ->whereKey($iou->id)
+            ->where('status', IouStatus::PendingApproval)
+            ->update([
+                'status' => IouStatus::Active,
+                'approved_at' => now(),
+            ]);
+
+        if ($updated !== 1) {
+            return;
+        }
 
         $iou->borrower->notify(new IouNotification($iou, 'approved'));
 
@@ -159,7 +170,15 @@ new #[Title('Dashboard')] class extends Component
             ->with('borrower')
             ->firstOrFail();
 
-        $iou->update(['status' => IouStatus::Declined]);
+        $updated = Iou::query()
+            ->whereKey($iou->id)
+            ->where('status', IouStatus::PendingApproval)
+            ->update(['status' => IouStatus::Declined]);
+
+        if ($updated !== 1) {
+            return;
+        }
+
         $iou->borrower->notify(new IouNotification($iou, 'declined'));
 
         Flux::toast(variant: 'success', text: __('IOU request declined.'));
@@ -174,11 +193,18 @@ new #[Title('Dashboard')] class extends Component
             ->with('lender')
             ->firstOrFail();
 
-        $iou->update([
-            'status' => IouStatus::PendingConfirmation,
-            'paid_at' => now(),
-            'dispute_note' => null,
-        ]);
+        $updated = Iou::query()
+            ->whereKey($iou->id)
+            ->where('status', IouStatus::Active)
+            ->update([
+                'status' => IouStatus::PendingConfirmation,
+                'paid_at' => now(),
+                'dispute_note' => null,
+            ]);
+
+        if ($updated !== 1) {
+            return;
+        }
 
         $iou->lender->notify(new IouNotification($iou, 'paid'));
 
@@ -194,10 +220,17 @@ new #[Title('Dashboard')] class extends Component
             ->with('borrower')
             ->firstOrFail();
 
-        $iou->update([
-            'status' => IouStatus::Closed,
-            'closed_at' => now(),
-        ]);
+        $updated = Iou::query()
+            ->whereKey($iou->id)
+            ->where('status', IouStatus::PendingConfirmation)
+            ->update([
+                'status' => IouStatus::Closed,
+                'closed_at' => now(),
+            ]);
+
+        if ($updated !== 1) {
+            return;
+        }
 
         $iou->borrower->notify(new IouNotification($iou, 'closed'));
 
@@ -226,11 +259,18 @@ new #[Title('Dashboard')] class extends Component
 
         $note = trim($this->disputeNote) ?: null;
 
-        $iou->update([
-            'status' => IouStatus::Active,
-            'paid_at' => null,
-            'dispute_note' => $note,
-        ]);
+        $updated = Iou::query()
+            ->whereKey($iou->id)
+            ->where('status', IouStatus::PendingConfirmation)
+            ->update([
+                'status' => IouStatus::Active,
+                'paid_at' => null,
+                'dispute_note' => $note,
+            ]);
+
+        if ($updated !== 1) {
+            return;
+        }
 
         $iou->borrower->notify(new IouNotification($iou, 'disputed', $note));
 

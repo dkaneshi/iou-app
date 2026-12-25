@@ -30,7 +30,7 @@ new #[Title('Notifications')] class extends Component
 
     public function markAllAsRead(): void
     {
-        Auth::user()->unreadNotifications->markAsRead();
+        Auth::user()->unreadNotifications()->update(['read_at' => now()]);
         Flux::toast(variant: 'success', text: __('All notifications marked as read.'));
     }
 }; ?>

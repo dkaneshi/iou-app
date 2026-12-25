@@ -65,4 +65,24 @@ class SendIouRemindersTest extends TestCase
         $this->artisan('ious:send-reminders')->assertSuccessful();
         Notification::assertNothingSent();
     }
+
+    public function test_sends_overdue_reminder_even_if_previous_days_run_was_missed(): void
+    {
+        Notification::fake();
+
+        $borrower = User::factory()->create();
+        $lender = User::factory()->create();
+
+        $missedOverdue = Iou::factory()->create([
+            'borrower_id' => $borrower->id,
+            'lender_id' => $lender->id,
+            'due_date' => today()->subDays(3),
+            'status' => IouStatus::Active,
+        ]);
+
+        $this->artisan('ious:send-reminders')->assertSuccessful();
+
+        Notification::assertSentTo($borrower, IouNotification::class, fn ($n) => $n->iou->id === $missedOverdue->id && $n->event === 'reminder_overdue');
+        Notification::assertSentTo($lender, IouNotification::class, fn ($n) => $n->iou->id === $missedOverdue->id && $n->event === 'reminder_overdue');
+    }
 }

@@ -39,10 +39,45 @@ class DatabaseSeeder extends Seeder
             ],
         );
 
-        Friendship::query()->firstOrCreate(
-            ['requester_id' => $alex->id, 'addressee_id' => $ben->id],
-            ['status' => FriendshipStatus::Accepted],
+        $chloe = User::query()->firstOrCreate(
+            ['email' => 'chloe@example.com'],
+            [
+                'name' => 'Chloe Diaz',
+                'username' => 'chloe',
+                'password' => 'password',
+                'email_verified_at' => now(),
+            ],
         );
+
+        $groupTwo = collect([
+            ['email' => 'dana@example.com', 'name' => 'Dana Kim', 'username' => 'dana'],
+            ['email' => 'eli@example.com', 'name' => 'Eli Brooks', 'username' => 'eli'],
+            ['email' => 'fiona@example.com', 'name' => 'Fiona Patel', 'username' => 'fiona'],
+            ['email' => 'gabe@example.com', 'name' => 'Gabe Morales', 'username' => 'gabe'],
+        ])->map(fn (array $attrs): User => User::query()->firstOrCreate(
+            ['email' => $attrs['email']],
+            [
+                'name' => $attrs['name'],
+                'username' => $attrs['username'],
+                'password' => 'password',
+                'email_verified_at' => now(),
+            ],
+        ))->all();
+
+        foreach ([[$alex, $ben, $chloe], $groupTwo] as $group) {
+            for ($i = 0, $count = count($group); $i < $count; $i++) {
+                for ($j = $i + 1; $j < $count; $j++) {
+                    Friendship::query()->firstOrCreate(
+                        ['pair_key' => Friendship::pairKey($group[$i]->id, $group[$j]->id)],
+                        [
+                            'requester_id' => $group[$i]->id,
+                            'addressee_id' => $group[$j]->id,
+                            'status' => FriendshipStatus::Accepted,
+                        ],
+                    );
+                }
+            }
+        }
 
         if (Iou::query()->doesntExist()) {
             // Active IOU due soon (Alex owes Ben)
@@ -105,6 +140,58 @@ class DatabaseSeeder extends Seeder
                 'approved_at' => now()->subDays(15),
                 'paid_at' => now()->subDays(11),
                 'closed_at' => now()->subDays(10),
+            ]);
+        }
+
+        $groupTwoIds = array_map(fn (User $u): int => $u->id, $groupTwo);
+
+        if (Iou::query()->whereIn('borrower_id', $groupTwoIds)->doesntExist()) {
+            [$dana, $eli, $fiona, $gabe] = $groupTwo;
+
+            Iou::create([
+                'borrower_id' => $dana->id,
+                'lender_id' => $eli->id,
+                'amount_cents' => 3200,
+                'currency' => 'USD',
+                'description' => 'Pizza & drinks',
+                'due_date' => today()->addDays(3),
+                'status' => IouStatus::Active,
+                'approved_at' => now()->subDays(2),
+            ]);
+
+            Iou::create([
+                'borrower_id' => $eli->id,
+                'lender_id' => $fiona->id,
+                'amount_cents' => 4500,
+                'currency' => 'USD',
+                'description' => 'Concert tickets',
+                'due_date' => today()->addDays(6),
+                'status' => IouStatus::PendingApproval,
+            ]);
+
+            Iou::create([
+                'borrower_id' => $fiona->id,
+                'lender_id' => $gabe->id,
+                'amount_cents' => 1950,
+                'currency' => 'USD',
+                'description' => 'Uber split',
+                'due_date' => today()->addDays(1),
+                'status' => IouStatus::PendingConfirmation,
+                'approved_at' => now()->subDays(3),
+                'paid_at' => now()->subHours(3),
+            ]);
+
+            Iou::create([
+                'borrower_id' => $gabe->id,
+                'lender_id' => $dana->id,
+                'amount_cents' => 2800,
+                'currency' => 'USD',
+                'description' => 'Board game night snacks',
+                'due_date' => today()->subDays(5),
+                'status' => IouStatus::Closed,
+                'approved_at' => now()->subDays(9),
+                'paid_at' => now()->subDays(5),
+                'closed_at' => now()->subDays(4),
             ]);
         }
     }
